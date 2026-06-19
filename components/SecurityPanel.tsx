@@ -89,14 +89,8 @@ export const SecurityPanel: React.FC = () => {
           </div>
           <div className="text-white">
             <h1 className="text-2xl font-bold tracking-tight">
-              {isLockdown ? 'SYSTEM LOCKDOWN ACTIVE' : 'Security Command Center'}
+              {isLockdown ? 'Lockdown Active' : 'Security Settings'}
             </h1>
-            <div className="flex items-center gap-2 text-xs opacity-70 mt-1 font-mono">
-              <span className={`w-2 h-2 rounded-full animate-pulse ${isLockdown ? 'bg-rose-500' : 'bg-emerald-500'}`}></span>
-              {isLockdown ? 'ALL GATEWAYS CLOSED' : 'SYSTEM ONLINE'}
-              <span className="mx-2">|</span>
-              YOUR IP: {clientIp}
-            </div>
           </div>
         </div>
         
@@ -110,7 +104,7 @@ export const SecurityPanel: React.FC = () => {
             }`}
           >
             <Power className="w-4 h-4" />
-            {isLockdown ? 'LIFT LOCKDOWN' : 'BLOCK ALL GATEWAYS'}
+            {isLockdown ? 'Lift Lockdown' : 'Block Logins'}
           </button>
           
           <button 
@@ -242,21 +236,15 @@ export const SecurityPanel: React.FC = () => {
         </div>
 
         {/* Right Column: Audit Log */}
-        <div className="bg-slate-900 rounded-xl shadow-lg border border-slate-800 overflow-hidden flex flex-col h-[700px]">
-            <div className="p-3 border-b border-slate-800 bg-slate-950 flex items-center justify-between">
-                <span className="text-xs font-mono text-slate-400 flex items-center gap-2">
-                    <Terminal className="w-4 h-4" />
-                    LIVE_THREAT_MONITOR.log
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-[700px]">
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+                <span className="text-sm font-semibold text-slate-800 flex items-center gap-2">
+                    Security Access Logs
                 </span>
-                <div className="flex gap-1.5">
-                    <div className="w-2.5 h-2.5 rounded-full bg-rose-500/50"></div>
-                    <div className="w-2.5 h-2.5 rounded-full bg-amber-500/50"></div>
-                    <div className="w-2.5 h-2.5 rounded-full bg-emerald-500/50"></div>
-                </div>
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-3 font-mono text-xs">
                 {logs.length > 0 ? logs.map(log => (
-                    <div key={log.id} className="border-b border-slate-800/50 pb-2 mb-2 last:mb-0 last:pb-0 last:border-0 group">
+                    <div key={log.id} className="border-b border-slate-100 pb-2 mb-2 last:mb-0 last:pb-0 last:border-0 group">
                         <div className="flex items-center gap-2 mb-1 opacity-60">
                             <span className="text-slate-500">[{new Date(log.timestamp).toLocaleTimeString()}]</span>
                             <span 
@@ -268,15 +256,15 @@ export const SecurityPanel: React.FC = () => {
                             </span>
                         </div>
                         <div className="flex items-start gap-2">
-                            <span className="text-slate-500">{'>'}</span>
+                            <span className="text-slate-400">{'>'}</span>
                             <span className={getEventColor(log.type)}>{log.type}</span>
                         </div>
-                        <div className="pl-4 text-slate-400 mt-1 break-words">
+                        <div className="pl-4 text-slate-500 mt-1 break-words">
                             {log.details}
                         </div>
                     </div>
                 )) : (
-                    <div className="text-slate-600 text-center pt-20">-- NO EVENTS RECORDED --</div>
+                    <div className="text-slate-400 text-center pt-20">No events recorded</div>
                 )}
             </div>
         </div>

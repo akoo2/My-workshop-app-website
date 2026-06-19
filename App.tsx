@@ -5,10 +5,10 @@ import { InventoryTable } from './components/InventoryTable';
 import { InventoryForm } from './components/InventoryForm';
 import { RepairsView } from './components/RepairsView';
 import { RepairForm } from './components/RepairForm';
-import { AISearch } from './components/AISearch';
 import { Login } from './components/Login';
 import { SecurityPanel } from './components/SecurityPanel';
 import { UserManagement } from './components/UserManagement';
+import { FinanceView } from './components/FinanceView';
 import { ViewState, InventoryItem, RepairRecord, User } from './types';
 import { getInventory, addInventoryItem, updateInventoryItem, deleteInventoryItem } from './services/inventoryService';
 import { getRepairs, addRepair, updateRepair, deleteRepair } from './services/repairService';
@@ -186,7 +186,7 @@ const App: React.FC = () => {
     return (
       <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center">
         <Loader2 className="w-10 h-10 animate-spin text-indigo-500 mb-4" />
-        <p className="text-slate-400 font-mono text-sm tracking-widest animate-pulse">ESTABLISHING SECURE CONNECTION...</p>
+        <p className="text-slate-500 font-medium text-sm animate-pulse">Loading...</p>
       </div>
     );
   }
@@ -213,17 +213,17 @@ const App: React.FC = () => {
                 {currentView === 'DASHBOARD' && 'Overview'}
                 {currentView === 'INVENTORY' && 'Stock Management'}
                 {currentView === 'REPAIRS' && 'Repair Service Log'}
-                {currentView === 'AI_ASSISTANT' && 'AI Assistant'}
-                {currentView === 'SECURITY_PANEL' && 'Security Command Center'}
+                {currentView === 'SECURITY_PANEL' && 'Security Settings'}
                 {currentView === 'USER_MANAGEMENT' && 'Access Management'}
+                {currentView === 'FINANCE' && 'Financial Overview'}
               </h1>
               <p className="text-slate-500 text-sm mt-1">
                 {currentView === 'DASHBOARD' && 'Real-time metrics from live server'}
                 {currentView === 'INVENTORY' && 'Manage your electronic parts database'}
                 {currentView === 'REPAIRS' && 'Track serviced TVs, serial numbers, and diagnosis'}
-                {currentView === 'AI_ASSISTANT' && 'Ask questions about your inventory'}
-                {currentView === 'SECURITY_PANEL' && 'Real-time threat monitoring and network analysis'}
+                {currentView === 'SECURITY_PANEL' && 'Manage IPs and view access logs'}
                 {currentView === 'USER_MANAGEMENT' && 'Manage system access'}
+                {currentView === 'FINANCE' && 'Owner-exclusive revenue and asset valuation'}
               </p>
             </div>
           </div>
@@ -254,9 +254,9 @@ const App: React.FC = () => {
                     userRole={user.role}
                 />
               )}
-              {currentView === 'AI_ASSISTANT' && <AISearch inventory={items} />}
               {currentView === 'SECURITY_PANEL' && (user.role === 'ADMIN' || user.role === 'OWNER') && <SecurityPanel />}
               {currentView === 'USER_MANAGEMENT' && (user.role === 'ADMIN' || user.role === 'OWNER') && <UserManagement currentUser={user} />}
+              {currentView === 'FINANCE' && user.role === 'OWNER' && <FinanceView repairs={repairs} inventory={items} />}
             </div>
           )}
         </div>

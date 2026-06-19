@@ -207,9 +207,6 @@ export const getTotalActiveLocks = (): number => {
 };
 
 // --- AUDIT LOGGING ---
-import { db } from '../firebase-client';
-import { collection, doc, setDoc, getDocs, query, orderBy, limit } from 'firebase/firestore';
-
 export const logSecurityEvent = async (type: SecurityEvent['type'], details: string) => {
   const event: SecurityEvent = {
     id: crypto.randomUUID(),
@@ -220,7 +217,11 @@ export const logSecurityEvent = async (type: SecurityEvent['type'], details: str
   };
   
   try {
-    await setDoc(doc(db, 'securityEvents', event.id), event);
+    const data = localStorage.getItem(LOGS_KEY);
+    const logs = data ? JSON.parse(data) : [];
+    logs.push(event);
+    localStorage.setItem(LOGS_KEY, JSON.stringify(logs));
+
     console.log(
       `%c[SECURITY AUDIT] ${event.type}`, 
       'background: #ef4444; color: #fff; padding: 2px 5px; border-radius: 3px; font-weight: bold;',
@@ -233,17 +234,9 @@ export const logSecurityEvent = async (type: SecurityEvent['type'], details: str
 
 export const getSecurityLogs = async (): Promise<SecurityEvent[]> => {
   try {
-    const q = query(
-      collection(db, 'securityEvents'),
-      orderBy('timestamp', 'desc'),
-      limit(100)
-    );
-    const querySnapshot = await getDocs(q);
-    const logs: SecurityEvent[] = [];
-    querySnapshot.forEach((doc) => {
-      logs.push(doc.data() as SecurityEvent);
-    });
-    return logs;
+    const data = localStorage.getItem(LOGS_KEY);
+    const logs: SecurityEvent[] = data ? JSON.parse(data) : [];
+    return logs.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).slice(0, 100);
   } catch (error) {
     console.error("Failed to get security logs", error);
     return [];

@@ -15,8 +15,8 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({ items, onAdd, on
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
 
-  const canDelete = userRole === 'ADMIN';
-  const canEdit = userRole === 'ADMIN' || userRole === 'MANAGER';
+  const canDelete = userRole === 'ADMIN' || userRole === 'OWNER';
+  const canEdit = userRole === 'ADMIN' || userRole === 'MANAGER' || userRole === 'OWNER';
 
   const getStockStatus = (item: InventoryItem) => {
     if (item.quantity === 0) return StockStatus.OUT_OF_STOCK;

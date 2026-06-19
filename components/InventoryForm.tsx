@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { X, Sparkles, Loader2, Plus, Minus } from 'lucide-react';
+import { X, Loader2, Plus, Minus } from 'lucide-react';
 import { InventoryItem, PartCategory } from '../types';
 import { BRANDS } from '../constants';
-import { parseSmartAdd } from '../services/geminiService';
 
 interface InventoryFormProps {
   onClose: () => void;
@@ -24,8 +23,6 @@ export const InventoryForm: React.FC<InventoryFormProps> = ({ onClose, onSubmit,
 
   const [isCustomBrand, setIsCustomBrand] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [smartInput, setSmartInput] = useState('');
-  const [isSmartLoading, setIsSmartLoading] = useState(false);
 
   // Initialize brand mode
   useEffect(() => {
@@ -68,25 +65,6 @@ export const InventoryForm: React.FC<InventoryFormProps> = ({ onClose, onSubmit,
     onClose();
   };
 
-  const handleSmartFill = async () => {
-    if (!smartInput.trim()) return;
-    setIsSmartLoading(true);
-    const result = await parseSmartAdd(smartInput);
-    if (result) {
-      setFormData(prev => {
-        const newData = { ...prev, ...result };
-        // Check if smart fill returned a custom brand
-        if (result.brand && !BRANDS.includes(result.brand)) {
-          setIsCustomBrand(true);
-        } else if (result.brand) {
-          setIsCustomBrand(false);
-        }
-        return newData;
-      });
-    }
-    setIsSmartLoading(false);
-  };
-
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
@@ -100,31 +78,6 @@ export const InventoryForm: React.FC<InventoryFormProps> = ({ onClose, onSubmit,
         </div>
 
         <div className="p-6">
-          {!initialData && (
-            <div className="mb-8 bg-indigo-50 p-4 rounded-xl border border-indigo-100">
-              <label className="block text-sm font-semibold text-indigo-900 mb-2 flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-indigo-600" />
-                AI Smart Fill
-              </label>
-              <div className="flex gap-2">
-                <input 
-                  type="text" 
-                  placeholder="e.g., 'Received 50 NT39567H Screen COFs for Samsung panels in Drawer D-1'"
-                  className="flex-1 border-slate-200 rounded-lg text-sm px-4 py-2 focus:ring-2 focus:ring-indigo-500 border"
-                  value={smartInput}
-                  onChange={(e) => setSmartInput(e.target.value)}
-                />
-                <button 
-                  onClick={handleSmartFill}
-                  disabled={isSmartLoading}
-                  className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-2"
-                >
-                  {isSmartLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Auto-Fill'}
-                </button>
-              </div>
-              <p className="text-xs text-indigo-600/70 mt-2">Describe the TV part (brand, model, COF number) and let Gemini fill the form.</p>
-            </div>
-          )}
 
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

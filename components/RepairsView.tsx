@@ -13,7 +13,7 @@ interface RepairsViewProps {
 export const RepairsView: React.FC<RepairsViewProps> = ({ repairs, onAdd, onEdit, onDelete, userRole }) => {
   const [searchTerm, setSearchTerm] = useState('');
 
-  const canDelete = userRole === 'ADMIN';
+  const canDelete = userRole === 'ADMIN' || userRole === 'OWNER';
 
   const filteredRepairs = useMemo(() => {
     return repairs.filter(r => 

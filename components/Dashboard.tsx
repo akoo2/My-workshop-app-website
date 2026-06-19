@@ -28,7 +28,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ items, repairs, userRole }
 
   const COLORS = ['#4f46e5', '#818cf8', '#6366f1', '#a5b4fc', '#c7d2fe', '#e0e7ff'];
 
-  const canViewFinancials = userRole === 'ADMIN' || userRole === 'MANAGER';
+  const canViewFinancials = userRole === 'ADMIN' || userRole === 'MANAGER' || userRole === 'OWNER';
 
   return (
     <div className="space-y-6">

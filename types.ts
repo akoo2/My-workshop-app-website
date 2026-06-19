@@ -51,7 +51,7 @@ export interface ChartData {
   value: number;
 }
 
-export type ViewState = 'DASHBOARD' | 'INVENTORY' | 'REPAIRS' | 'AI_ASSISTANT' | 'SECURITY_PANEL' | 'USER_MANAGEMENT';
+export type ViewState = 'DASHBOARD' | 'INVENTORY' | 'REPAIRS' | 'SECURITY_PANEL' | 'USER_MANAGEMENT' | 'FINANCE';
 
 export type UserRole = 'OWNER' | 'ADMIN' | 'MANAGER' | 'TECHNICIAN';
 

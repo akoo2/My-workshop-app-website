@@ -1,23 +1,18 @@
 import { InventoryItem } from '../types';
-import { db } from '../firebase-client';
-import { collection, doc, getDocs, setDoc, deleteDoc, query, onSnapshot } from 'firebase/firestore';
-import { handleFirestoreError, OperationType } from '../firebase-error-handler';
 
-const COLLECTION_NAME = 'inventory';
+const STORAGE_KEY = 'stockmaster_inventory';
+
+const getStoredInventory = (): InventoryItem[] => {
+  const data = localStorage.getItem(STORAGE_KEY);
+  return data ? JSON.parse(data) : [];
+};
+
+const saveInventory = (items: InventoryItem[]) => {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+};
 
 export const getInventory = async (): Promise<InventoryItem[]> => {
-  try {
-    const q = query(collection(db, COLLECTION_NAME));
-    const querySnapshot = await getDocs(q);
-    const items: InventoryItem[] = [];
-    querySnapshot.forEach((doc) => {
-      items.push(doc.data() as InventoryItem);
-    });
-    return items;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, COLLECTION_NAME);
-    return [];
-  }
+  return getStoredInventory();
 };
 
 export const addInventoryItem = async (item: Omit<InventoryItem, 'id' | 'lastUpdated'>): Promise<InventoryItem> => {
@@ -28,13 +23,10 @@ export const addInventoryItem = async (item: Omit<InventoryItem, 'id' | 'lastUpd
     lastUpdated: new Date().toISOString()
   };
   
-  try {
-    await setDoc(doc(db, COLLECTION_NAME, newItemId), newItem);
-    return newItem;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, COLLECTION_NAME);
-    throw error;
-  }
+  const items = getStoredInventory();
+  items.push(newItem);
+  saveInventory(items);
+  return newItem;
 };
 
 export const updateInventoryItem = async (updatedItem: InventoryItem): Promise<void> => {
@@ -43,19 +35,17 @@ export const updateInventoryItem = async (updatedItem: InventoryItem): Promise<v
     lastUpdated: new Date().toISOString()
   };
   
-  try {
-    await setDoc(doc(db, COLLECTION_NAME, itemToUpdate.id), itemToUpdate, { merge: true });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${itemToUpdate.id}`);
-    throw error;
+  const items = getStoredInventory();
+  const index = items.findIndex(i => i.id === itemToUpdate.id);
+  if (index !== -1) {
+    items[index] = itemToUpdate;
+    saveInventory(items);
   }
 };
 
 export const deleteInventoryItem = async (id: string): Promise<void> => {
-  try {
-    await deleteDoc(doc(db, COLLECTION_NAME, id));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `${COLLECTION_NAME}/${id}`);
-    throw error;
-  }
+  const items = getStoredInventory();
+  const filtered = items.filter(i => i.id !== id);
+  saveInventory(filtered);
 };
+
