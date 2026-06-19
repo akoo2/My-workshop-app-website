@@ -1,0 +1,86 @@
+{
+  "entities": {
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "An item in the shop's inventory",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string", "description": "e.g., 'Mainboard for Samsung TU8000'" },
+        "brand": { "type": "string" },
+        "modelCompatibility": { "type": "string" },
+        "category": { "type": "string" },
+        "quantity": { "type": "number" },
+        "minStockLevel": { "type": "number" },
+        "location": { "type": "string" },
+        "price": { "type": "number" },
+        "lastUpdated": { "type": "string", "description": "ISO Date string" }
+      },
+      "required": ["id", "name", "brand", "modelCompatibility", "category", "quantity", "minStockLevel", "location", "price", "lastUpdated"]
+    },
+    "RepairRecord": {
+      "title": "RepairRecord",
+      "description": "A TV repair job record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "deviceModel": { "type": "string" },
+        "serialNumber": { "type": "string" },
+        "repairType": { "type": "string" },
+        "cause": { "type": "string" },
+        "price": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "In Progress", "Completed", "Picked Up", "Unrepairable"] },
+        "dateReceived": { "type": "string" },
+        "dateCompleted": { "type": "string" },
+        "technicianNotes": { "type": "string" }
+      },
+      "required": ["id", "customerName", "customerPhone", "deviceModel", "serialNumber", "repairType", "cause", "price", "status", "dateReceived"]
+    },
+    "SecurityEvent": {
+      "title": "SecurityEvent",
+      "description": "Security logs in the command center",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "type": { "type": "string", "enum": ["LOGIN_FAIL", "LOGIN_SUCCESS", "DATA_ACCESS", "SYSTEM_LOCKOUT", "UNAUTHORIZED_ACCESS"] },
+        "details": { "type": "string" },
+        "ip": { "type": "string" }
+      },
+      "required": ["id", "timestamp", "type", "details", "ip"]
+    },
+    "AllowedUser": {
+      "title": "AllowedUser",
+      "description": "Authorized user and their role",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["OWNER", "ADMIN", "MANAGER", "TECHNICIAN"] },
+        "name": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "addedBy": { "type": "string" }
+      },
+      "required": ["email", "role"]
+    }
+  },
+  "firestore": {
+    "inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Stores all inventory items."
+    },
+    "repairs/{repairId}": {
+      "schema": { "$ref": "#/entities/RepairRecord" },
+      "description": "Stores all repair records."
+    },
+    "securityEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/SecurityEvent" },
+      "description": "Stores all security events."
+    },
+    "users/{userEmail}": {
+      "schema": { "$ref": "#/entities/AllowedUser" },
+      "description": "Stores allowed users and their roles."
+    }
+  }
+}
