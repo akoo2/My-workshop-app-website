@@ -1,3 +1,4 @@
+import "dotenv/config";
 import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
@@ -47,11 +48,11 @@ app.post("/api/gemini/chat", async (req, res) => {
     const ai = getAiClient();
 
     // Map model types according to guidelines:
-    // Lite: 'gemini-3.1-flash-lite'
-    // Search: 'gemini-3.5-flash' (with googleSearch tool)
+    // Lite: 'gemini-2.0-flash-lite'
+    // Search: 'gemini-2.5-flash' (with googleSearch tool)
     // High Thinking: 'gemini-3.1-pro-preview' (with thinkingLevel: ThinkingLevel.HIGH, no maxOutputTokens)
-    // Default: 'gemini-3.5-flash'
-    let selectedModel = "gemini-3.5-flash";
+    // Default: 'gemini-2.5-flash'
+    let selectedModel = "gemini-2.5-flash";
     const tools: any[] = [];
     const config: any = {
       systemInstruction: "You are 'FlowRepair AI' – the ultimate mobile-portable TV repair diagnostic expert. You support busy technicians in TV repair shops who read your guidelines directly on their mobile phone screens on active benches. You specialize in LCD, UHD, LED backlight sizing, current resistor modifications, shorted decoupling caps detection, tape bypass isolation hacks for gate clock signals (CKV1, CKV2, etc.), VGH/VGL test points, and COF flex repairs. Always format responses in clean, bulleted, highly readable, action-oriented, and concise markdown paragraphs so they can be easily read on vertical phone screens. Never write excessively long blocks of text; focus on practical diagnostics, voltage measurements, and pin isolation hacks.",
@@ -64,10 +65,10 @@ app.post("/api/gemini/chat", async (req, res) => {
       };
       // Do NOT set maxOutputTokens for high thinking
     } else if (enableSearch) {
-      selectedModel = "gemini-3.5-flash";
+      selectedModel = "gemini-2.5-flash";
       tools.push({ googleSearch: {} });
     } else if (modelType === "lite") {
-      selectedModel = "gemini-3.1-flash-lite";
+      selectedModel = "gemini-2.0-flash-lite";
     }
 
     if (tools.length > 0) {

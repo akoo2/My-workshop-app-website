@@ -10,7 +10,7 @@ A high-fidelity, offline-first digital service log and electronic parts ledger f
 * **Visualization Layer**: Recharts 3.x
 * **Aesthetic Language**: Responsive Tailwind CSS, custom deep dark UI theme, and smooth entry animations
 * **Iconography Selection**: Lucide React
-* **Data Storage Logic**: Local Storage state synchronization with zero background service footings, supporting fully isolated, low-latency offline workloads.
+* **Data Storage & Auth**: Firebase Firestore real-time database with Firebase Authentication (Google Sign-In), backed by local cache fallback for low-latency offline workloads.
 
 ---
 

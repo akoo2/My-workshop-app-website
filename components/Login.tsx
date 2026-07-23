@@ -39,8 +39,8 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
         setError("ACCESS DENIED: Your IP address has been blacklisted.");
       } else {
         setError(msg || 'System error. Contact administrator.');
-        if (msg.includes('internal-error')) {
-          setError('Google Login failed. If you are viewing this in an iframe simulator, please "Open App in New Tab" to authenticate.');
+        if (msg.includes('internal-error') || msg.includes('popup-blocked')) {
+          setError('Google Login popup was blocked or failed. If you are viewing this in an iframe preview, please click "Open App in New Tab" at top right to authenticate.');
         }
       }
     } finally {

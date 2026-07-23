@@ -70,7 +70,13 @@ export const loginWithGoogle = async (): Promise<User | null> => {
     logSecurityEvent('LOGIN_FAIL', `Failed login attempt: ${error.message}`);
     console.error("Login failed", error);
     
-    // Helpful reminder for iframe/preview restrictions
+    // Helpful reminder for iframe/preview restrictions and user actions
+    if (error.code === 'auth/popup-closed-by-user') {
+      throw new Error("Sign-in popup was closed before completing authentication. Please click 'Sign in with Google' to try again.");
+    }
+    if (error.code === 'auth/cancelled-popup-request') {
+      throw new Error("Login attempt was cancelled. Please try again.");
+    }
     if (error.code === 'auth/popup-blocked' || error.code === 'auth/internal-error') {
       throw new Error("Google Sign-In Popup was blocked or failed. Please click 'Open App in New Tab' at the top right to login successfully.");
     }
