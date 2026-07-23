@@ -29,6 +29,7 @@ export interface InventoryItem {
   location: string; // e.g., "Shelf A-12"
   price: number; // Retail price to customer
   costPrice?: number; // Cost paid by shop to supplier
+  currency?: 'IQD' | 'USD'; // Part pricing currency
   sku?: string; // Stock Keeping Unit / Part Number
   supplier?: string; // Supplier name / vendor
   lastUpdated: string; // ISO Date string
@@ -52,6 +53,7 @@ export interface RepairRecord {
   assignedTechnician?: string; // Whitelisted user email
   assignedTechnicianName?: string; // Whitelisted user display name
   usedPartId?: string; // ID of inventory item linked
+  usedPartQuantity?: number; // Quantity of inventory item used (default 1)
   paymentMethod?: 'Cash' | 'Card' | 'Bank Transfer' | 'Unpaid';
 }
 

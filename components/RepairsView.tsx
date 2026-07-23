@@ -30,9 +30,10 @@ import {
   ScanBarcode,
   Tag,
   ShieldCheck,
-  History
+  History,
+  Package
 } from 'lucide-react';
-import { RepairRecord, UserRole, AllowedUser } from '../types';
+import { RepairRecord, UserRole, AllowedUser, InventoryItem } from '../types';
 import { InvoiceModal } from './InvoiceModal';
 import { getUsers } from '../services/userService';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
@@ -41,6 +42,7 @@ import { PhoneActions } from './PhoneActions';
 
 interface RepairsViewProps {
   repairs: RepairRecord[];
+  inventoryItems?: InventoryItem[];
   onAdd: () => void;
   onEdit: (item: RepairRecord) => void;
   onDelete: (id: string) => void;
@@ -64,7 +66,7 @@ const HighlightText: React.FC<{ text: string; highlight: string }> = ({ text, hi
   );
 };
 
-export const RepairsView: React.FC<RepairsViewProps> = ({ repairs, onAdd, onEdit, onDelete, userRole, userEmail }) => {
+export const RepairsView: React.FC<RepairsViewProps> = ({ repairs, inventoryItems = [], onAdd, onEdit, onDelete, userRole, userEmail }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [technicianFilter, setTechnicianFilter] = useState<string>('ALL');
@@ -1159,12 +1161,43 @@ export const RepairsView: React.FC<RepairsViewProps> = ({ repairs, onAdd, onEdit
                             )}
                           </div>
 
-                          {/* Right: Technical Notes */}
-                          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2.5">
+                          {/* Right: Technical Notes & Linked Part */}
+                          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
                             <h4 className="font-bold text-slate-800 flex items-center gap-1.5 uppercase tracking-wider text-[10px]">
                               <FileText className="w-3.5 h-3.5 text-blue-500" />
-                              Internal Diagnostic & Bench Logs
+                              Internal Diagnostic & Linked Inventory
                             </h4>
+
+                            {/* Linked Inventory Part Status */}
+                            {item.usedPartId ? (() => {
+                              const linkedPart = inventoryItems.find(p => p.id === item.usedPartId);
+                              const qtyUsed = item.usedPartQuantity || 1;
+                              return (
+                                <div className="bg-indigo-50/60 p-3 rounded-lg border border-indigo-100 text-xs space-y-1.5">
+                                  <div className="flex items-center justify-between">
+                                    <span className="font-bold text-indigo-950 flex items-center gap-1.5 text-[11px] uppercase tracking-wider">
+                                      <Package className="w-3.5 h-3.5 text-indigo-600" />
+                                      Linked Inventory Part
+                                    </span>
+                                    <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded font-mono">
+                                      Stock Auto-Deducted (-{qtyUsed})
+                                    </span>
+                                  </div>
+                                  <p className="font-bold text-slate-900 text-sm">{linkedPart ? linkedPart.name : 'Inventory Part Checked Out'}</p>
+                                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-slate-600 text-[11px]">
+                                    {linkedPart?.sku && <span>SKU: <strong className="font-mono text-slate-800">{linkedPart.sku}</strong></span>}
+                                    {linkedPart?.location && <span>Bin/Shelf: <strong className="text-slate-800">{linkedPart.location}</strong></span>}
+                                    {linkedPart !== undefined && <span>Current Stock: <strong className="text-slate-800">{linkedPart.quantity} units left</strong></span>}
+                                  </div>
+                                </div>
+                              );
+                            })() : (
+                              <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100 text-[11px] text-slate-500 flex items-center gap-1.5">
+                                <Package className="w-3.5 h-3.5 text-slate-400" />
+                                <span>No stock parts linked to this job.</span>
+                              </div>
+                            )}
+
                             <div>
                               <div className="text-[10px] text-slate-400 uppercase font-semibold mb-1">Technician bench details:</div>
                               <p className="text-slate-700 bg-slate-50 p-2.5 rounded border border-slate-100 italic whitespace-pre-wrap leading-relaxed max-h-[75px] overflow-y-auto">

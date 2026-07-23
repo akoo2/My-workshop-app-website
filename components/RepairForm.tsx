@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Loader2, ScanBarcode, Calendar, Phone } from 'lucide-react';
+import { X, Loader2, ScanBarcode, Calendar, Phone, Package } from 'lucide-react';
 import { RepairRecord, InventoryItem, AllowedUser, User } from '../types';
 import { getInventory } from '../services/inventoryService';
 import { getUsers } from '../services/userService';
@@ -57,18 +57,32 @@ export const RepairForm: React.FC<RepairFormProps> = ({ onClose, onSubmit, initi
     fetchDependencies();
   }, [initialData]);
 
+  const [priceStr, setPriceStr] = useState<string>(
+    initialData && initialData.price !== undefined && initialData.price !== 0 ? initialData.price.toString() : ''
+  );
+  const [partCostStr, setPartCostStr] = useState<string>(
+    initialData && initialData.partCost !== undefined && initialData.partCost !== 0 ? initialData.partCost.toString() : ''
+  );
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({
       ...prev,
-      [name]: name === 'price' || name === 'partCost' ? Number(value) : value
+      [name]: value
     }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    await onSubmit(formData);
+
+    const finalData = {
+      ...formData,
+      price: parseFloat(priceStr) || 0,
+      partCost: parseFloat(partCostStr) || 0
+    };
+
+    await onSubmit(finalData);
     setLoading(false);
     onClose();
   };
@@ -248,35 +262,126 @@ export const RepairForm: React.FC<RepairFormProps> = ({ onClose, onSubmit, initi
                         )}
                     </div>
 
-                    <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1">Link Inventory Part (Auto-Deduct)</label>
-                        <select 
-                          name="usedPartId" 
-                          value={formData.usedPartId || ''} 
-                          onChange={(e) => {
-                            const partId = e.target.value;
-                            const part = parts.find(p => p.id === partId);
-                            setFormData(prev => {
-                              const notePrefix = part ? `[Used Part: ${part.name} (SKU: ${part.sku || 'N/A'})]\n` : '';
-                              return {
-                                ...prev,
-                                usedPartId: partId,
-                                partCost: part ? part.price : prev.partCost,
-                                technicianNotes: part 
-                                  ? notePrefix + (prev.technicianNotes || '') 
-                                  : prev.technicianNotes
-                              };
-                            });
-                          }} 
-                          className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 text-sm"
-                        >
-                            <option value="">No parts checked out</option>
-                            {parts.map(p => (
-                              <option key={p.id} value={p.id}>
-                                {p.name} [{p.quantity} in stock]
-                              </option>
-                            ))}
-                        </select>
+                    <div className="col-span-2 bg-slate-50 p-4 rounded-xl border border-slate-200/80 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <label className="block text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                            <Package className="w-4 h-4 text-indigo-600" />
+                            Link Inventory Part (Auto-Deducts Stock)
+                          </label>
+                          {formData.usedPartId && (
+                            <span className="text-xs text-indigo-600 font-semibold bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">
+                              Linked & Tracked
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                          <div className="md:col-span-2">
+                            <select 
+                              name="usedPartId" 
+                              value={formData.usedPartId || ''} 
+                              onChange={(e) => {
+                                const partId = e.target.value;
+                                const part = parts.find(p => p.id === partId);
+                                const qty = formData.usedPartQuantity || 1;
+                                const totalPartCost = part ? part.price * qty : 0;
+                                
+                                setFormData(prev => ({
+                                  ...prev,
+                                  usedPartId: partId,
+                                  usedPartQuantity: qty,
+                                  partCost: totalPartCost
+                                }));
+
+                                if (part) {
+                                  setPartCostStr(totalPartCost > 0 ? totalPartCost.toString() : '');
+                                  // Suggest total price if empty
+                                  if (!priceStr || parseFloat(priceStr) === 0) {
+                                    const suggestedPrice = Math.round(totalPartCost * 1.5);
+                                    setPriceStr(suggestedPrice > 0 ? suggestedPrice.toString() : '');
+                                  }
+                                } else {
+                                  setPartCostStr('');
+                                }
+                              }} 
+                              className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 text-sm bg-white"
+                            >
+                                <option value="">No inventory parts checked out</option>
+                                {parts.map(p => (
+                                  <option key={p.id} value={p.id} disabled={p.quantity <= 0 && p.id !== initialData?.usedPartId}>
+                                    {p.name} ({p.category}) - {p.price.toLocaleString()} IQD [{p.quantity} in stock] {p.quantity <= 0 ? '(OUT OF STOCK)' : ''}
+                                  </option>
+                                ))}
+                            </select>
+                          </div>
+
+                          {formData.usedPartId && (
+                            <div>
+                              <div className="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white">
+                                <span className="px-3 text-xs font-semibold text-slate-500 border-r border-slate-200 py-2.5 bg-slate-50 whitespace-nowrap">
+                                  Qty Used
+                                </span>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  max="999"
+                                  value={formData.usedPartQuantity || 1}
+                                  onChange={(e) => {
+                                    const qty = Math.max(1, parseInt(e.target.value) || 1);
+                                    const part = parts.find(p => p.id === formData.usedPartId);
+                                    const totalPartCost = part ? part.price * qty : 0;
+                                    
+                                    setFormData(prev => ({
+                                      ...prev,
+                                      usedPartQuantity: qty,
+                                      partCost: totalPartCost
+                                    }));
+                                    setPartCostStr(totalPartCost > 0 ? totalPartCost.toString() : '');
+                                  }}
+                                  className="w-full px-3 py-2 text-sm font-bold text-slate-900 focus:outline-none"
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Selected Part Live Preview Card */}
+                        {(() => {
+                          const selectedPart = parts.find(p => p.id === formData.usedPartId);
+                          if (!selectedPart) return null;
+                          const qtyUsed = formData.usedPartQuantity || 1;
+                          const remainingStock = selectedPart.quantity - (formData.usedPartId === initialData?.usedPartId ? 0 : qtyUsed);
+                          const isOutOfStock = remainingStock < 0 || selectedPart.quantity <= 0;
+
+                          return (
+                            <div className={`p-3.5 rounded-lg border text-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 ${
+                              isOutOfStock ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                            }`}>
+                              <div className="space-y-1">
+                                <div className="font-bold text-sm flex items-center gap-1.5">
+                                  <span>{selectedPart.name}</span>
+                                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/80 border border-current/20">
+                                    SKU: {selectedPart.sku || 'N/A'}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap gap-x-3 text-slate-600">
+                                  <span>Bin/Loc: <strong>{selectedPart.location || 'Main Shelf'}</strong></span>
+                                  <span>Unit Cost: <strong>{selectedPart.price.toLocaleString()} IQD</strong></span>
+                                  <span>Current Stock: <strong>{selectedPart.quantity} units</strong></span>
+                                </div>
+                              </div>
+
+                              <div className="text-right shrink-0">
+                                <div className="font-extrabold text-sm">
+                                  Stock after save: <span className={isOutOfStock ? 'text-rose-700' : 'text-emerald-700'}>{Math.max(0, remainingStock)}</span>
+                                </div>
+                                <p className="text-[11px] opacity-80">
+                                  {qtyUsed} unit(s) auto-deducted from inventory
+                                </p>
+                              </div>
+                            </div>
+                          );
+                        })()}
                     </div>
 
                     <div className="col-span-2">
@@ -292,13 +397,13 @@ export const RepairForm: React.FC<RepairFormProps> = ({ onClose, onSubmit, initi
                     </div>
 
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1">Total Charged Price (IQD)</label>
-                        <input type="number" min="0" step="1" name="price" value={formData.price} onChange={handleChange} className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 font-bold text-slate-800" />
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Total Charged Price</label>
+                        <input type="number" min="0" step="any" name="price" value={priceStr} onChange={(e) => setPriceStr(e.target.value)} className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 font-bold text-slate-800" placeholder="0" />
                     </div>
 
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1">Replacement Part Cost (IQD)</label>
-                        <input type="number" min="0" step="1" name="partCost" value={formData.partCost || 0} onChange={handleChange} className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 font-bold text-slate-800" placeholder="e.g. 15000" />
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Replacement Part Cost</label>
+                        <input type="number" min="0" step="any" name="partCost" value={partCostStr} onChange={(e) => setPartCostStr(e.target.value)} className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 font-bold text-slate-800" placeholder="0" />
                     </div>
 
                     <div>

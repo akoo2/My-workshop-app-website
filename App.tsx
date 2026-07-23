@@ -27,7 +27,7 @@ const INACTIVITY_LIMIT_MS = 5 * 60 * 1000; // 5 minutes
 const App: React.FC = () => {
   const initialUser = getSessionUser();
   const [user, setUser] = useState<User | null>(initialUser);
-  const [authInitialized, setAuthInitialized] = useState<boolean>(!!initialUser);
+  const [authInitialized, setAuthInitialized] = useState<boolean>(true);
   const [currentView, setCurrentView] = useState<ViewState>('DASHBOARD');
   
   // Instant cache initialization to eliminate loading delay
@@ -50,8 +50,7 @@ const App: React.FC = () => {
     } catch { return []; }
   });
 
-  const hasCache = items.length > 0 || repairs.length > 0 || debts.length > 0;
-  const [loading, setLoading] = useState(!hasCache);
+  const [loading, setLoading] = useState(false);
   
   // Modals state
   const [isInventoryFormOpen, setIsInventoryFormOpen] = useState(false);
@@ -146,10 +145,6 @@ const App: React.FC = () => {
   }, [user]);
 
   const loadData = async () => {
-    // Only show spinner if no cache is available at all
-    if (items.length === 0 && repairs.length === 0 && debts.length === 0) {
-      setLoading(true);
-    }
     try {
       const [invData, repData, debtData] = await Promise.all([getInventory(), getRepairs(), getDebts()]);
       setItems(invData);
@@ -226,12 +221,13 @@ const App: React.FC = () => {
 
     // Auto deduct inventory stock if a part was checked out
     if (repairData.usedPartId) {
+      const deductQty = Number(repairData.usedPartQuantity) || 1;
       const part = items.find(i => i.id === repairData.usedPartId);
-      if (part && part.quantity > 0) {
-        const updatedQty = part.quantity - 1;
+      if (part) {
+        const updatedQty = Math.max(0, part.quantity - deductQty);
         setItems(prev => prev.map(i => i.id === part.id ? { ...i, quantity: updatedQty } : i));
         await updateInventoryItem({ ...part, quantity: updatedQty });
-        await logSecurityEvent('INVENTORY_MUTATION', `Auto-deducted 1 unit of "${part.name}" due to checkout for repair of ${newRepair.customerName}.`);
+        await logSecurityEvent('INVENTORY_MUTATION', `Auto-deducted ${deductQty} unit(s) of "${part.name}" due to checkout for repair of ${newRepair.customerName}.`);
       }
     }
     triggerSync();
@@ -249,31 +245,44 @@ const App: React.FC = () => {
         await updateRepair(updated);
         await logSecurityEvent('REPAIR_MUTATION', `Updated repair details for ${updated.customerName} (${updated.deviceModel}). Status: ${updated.status}. Assigned Tech: ${updated.assignedTechnicianName || 'Unassigned'}.`);
 
-        // Handle part linking (remove and add)
+        // Handle part linking & quantity changes
         const oldPartId = editingRepair.usedPartId;
+        const oldQty = Number(editingRepair.usedPartQuantity) || (oldPartId ? 1 : 0);
+        
         const newPartId = repairData.usedPartId;
+        const newQty = Number(repairData.usedPartQuantity) || (newPartId ? 1 : 0);
 
         if (oldPartId !== newPartId) {
-          // 1. Return the old part if it existed
+          // 1. Return old part if it existed
           if (oldPartId) {
             const oldPart = items.find(i => i.id === oldPartId);
             if (oldPart) {
-              const updatedQty = oldPart.quantity + 1;
+              const updatedQty = oldPart.quantity + oldQty;
               setItems(prev => prev.map(i => i.id === oldPart.id ? { ...i, quantity: updatedQty } : i));
               await updateInventoryItem({ ...oldPart, quantity: updatedQty });
-              await logSecurityEvent('INVENTORY_MUTATION', `Returned 1 unit of "${oldPart.name}" back to stock (unlinked/replaced in repair of ${updated.customerName}).`);
+              await logSecurityEvent('INVENTORY_MUTATION', `Returned ${oldQty} unit(s) of "${oldPart.name}" back to stock (unlinked/replaced in repair of ${updated.customerName}).`);
             }
           }
 
-          // 2. Deduct the new part if selected
+          // 2. Deduct new part if selected
           if (newPartId) {
             const newPart = items.find(i => i.id === newPartId);
             if (newPart) {
-              const updatedQty = Math.max(0, newPart.quantity - 1);
+              const updatedQty = Math.max(0, newPart.quantity - newQty);
               setItems(prev => prev.map(i => i.id === newPart.id ? { ...i, quantity: updatedQty } : i));
               await updateInventoryItem({ ...newPart, quantity: updatedQty });
-              await logSecurityEvent('INVENTORY_MUTATION', `Deducted 1 unit of "${newPart.name}" from stock (linked to repair of ${updated.customerName}).`);
+              await logSecurityEvent('INVENTORY_MUTATION', `Deducted ${newQty} unit(s) of "${newPart.name}" from stock (linked to repair of ${updated.customerName}).`);
             }
+          }
+        } else if (newPartId && oldQty !== newQty) {
+          // Same part, quantity changed
+          const diff = newQty - oldQty;
+          const part = items.find(i => i.id === newPartId);
+          if (part) {
+            const updatedQty = Math.max(0, part.quantity - diff);
+            setItems(prev => prev.map(i => i.id === part.id ? { ...i, quantity: updatedQty } : i));
+            await updateInventoryItem({ ...part, quantity: updatedQty });
+            await logSecurityEvent('INVENTORY_MUTATION', `Adjusted stock for "${part.name}" by ${-diff} unit(s) for repair of ${updated.customerName}.`);
           }
         }
         triggerSync();
@@ -295,12 +304,13 @@ const App: React.FC = () => {
 
       // Return the linked part to stock if it existed
       if (repair.usedPartId) {
+        const qtyToReturn = Number(repair.usedPartQuantity) || 1;
         const part = items.find(i => i.id === repair.usedPartId);
         if (part) {
-          const updatedQty = part.quantity + 1;
+          const updatedQty = part.quantity + qtyToReturn;
           setItems(prev => prev.map(i => i.id === part.id ? { ...i, quantity: updatedQty } : i));
           await updateInventoryItem({ ...part, quantity: updatedQty });
-          await logSecurityEvent('INVENTORY_MUTATION', `Returned 1 unit of "${part.name}" back to stock due to deletion of repair ticket.`);
+          await logSecurityEvent('INVENTORY_MUTATION', `Returned ${qtyToReturn} unit(s) of "${part.name}" back to stock due to deletion of repair ticket.`);
         }
       }
       triggerSync();
@@ -491,6 +501,7 @@ const App: React.FC = () => {
                 {currentView === 'INVENTORY' && (
                   <InventoryTable 
                     items={items} 
+                    repairs={repairs}
                     onAdd={openAddInventory} 
                     onEdit={openEditInventory} 
                     onDelete={handleDeleteItem}
@@ -501,6 +512,7 @@ const App: React.FC = () => {
                 {currentView === 'REPAIRS' && (
                   <RepairsView 
                       repairs={repairs}
+                      inventoryItems={items}
                       onAdd={openAddRepair}
                       onEdit={openEditRepair}
                       onDelete={handleDeleteRepair}

@@ -20,7 +20,13 @@ export const UserManagement: React.FC<UserManagementProps> = ({ currentUser }) =
   const [isAdding, setIsAdding] = useState(false);
 
   useEffect(() => {
-    setLoading(true);
+    // Pre-fill with cached users immediately for 0ms render
+    getUsers().then((cached) => {
+      if (cached && cached.length > 0) {
+        setUsers(cached);
+        setLoading(false);
+      }
+    }).catch(() => {});
     
     // Subscribe to real-time updates with automatic local-cache response first
     const unsubscribe = onSnapshot(
