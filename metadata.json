@@ -2,5 +2,7 @@
   "name": "FlowRepairTv (Web)",
   "description": "A smart inventory management system for TV repair shops, tracking motherboards, Screen COFs, LED strips, power supplies, and more for brands like LG, Samsung, and Toshiba.",
   "requestFramePermissions": [],
-  "majorCapabilities": []
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

@@ -1,18 +1,22 @@
+import { collection, doc, getDocs, setDoc, deleteDoc } from 'firebase/firestore';
+import { db } from './firebase';
 import { RepairRecord } from '../types';
 
-const STORAGE_KEY = 'stockmaster_repairs';
-
-const getStoredRepairs = (): RepairRecord[] => {
-  const data = localStorage.getItem(STORAGE_KEY);
-  return data ? JSON.parse(data) : [];
-};
-
-const saveRepairs = (records: RepairRecord[]) => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-};
+const COLLECTION_NAME = 'repairs';
 
 export const getRepairs = async (): Promise<RepairRecord[]> => {
-  return getStoredRepairs();
+  try {
+    const querySnapshot = await getDocs(collection(db, COLLECTION_NAME));
+    const records: RepairRecord[] = [];
+    querySnapshot.forEach((docSnap) => {
+      records.push(docSnap.data() as RepairRecord);
+    });
+    return records;
+  } catch (error) {
+    console.error("Error getting repairs from Firestore:", error);
+    // Return empty list as fallback
+    return [];
+  }
 };
 
 export const addRepair = async (repair: Omit<RepairRecord, 'id'>): Promise<RepairRecord> => {
@@ -22,23 +26,14 @@ export const addRepair = async (repair: Omit<RepairRecord, 'id'>): Promise<Repai
     id: newRepairId,
   };
   
-  const records = getStoredRepairs();
-  records.push(newRepair);
-  saveRepairs(records);
+  await setDoc(doc(db, COLLECTION_NAME, newRepairId), newRepair);
   return newRepair;
 };
 
 export const updateRepair = async (updatedRepair: RepairRecord): Promise<void> => {
-  const records = getStoredRepairs();
-  const index = records.findIndex(r => r.id === updatedRepair.id);
-  if (index !== -1) {
-    records[index] = updatedRepair;
-    saveRepairs(records);
-  }
+  await setDoc(doc(db, COLLECTION_NAME, updatedRepair.id), updatedRepair);
 };
 
 export const deleteRepair = async (id: string): Promise<void> => {
-  const records = getStoredRepairs();
-  const filtered = records.filter(r => r.id !== id);
-  saveRepairs(filtered);
+  await deleteDoc(doc(db, COLLECTION_NAME, id));
 };

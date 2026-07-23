@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { AllowedUser, User } from '../types';
 import { getUsers, addUser, deleteUser } from '../services/userService';
 import { Trash2, UserPlus, Shield, Loader2 } from 'lucide-react';
+import { onSnapshot, collection } from 'firebase/firestore';
+import { db } from '../services/firebase';
 
 interface UserManagementProps {
   currentUser: User;
@@ -17,47 +19,87 @@ export const UserManagement: React.FC<UserManagementProps> = ({ currentUser }) =
   const [newRole, setNewRole] = useState<'ADMIN' | 'MANAGER' | 'TECHNICIAN'>('TECHNICIAN');
   const [isAdding, setIsAdding] = useState(false);
 
-  const fetchUsers = async () => {
-    setLoading(true);
-    try {
-      const fetchedUsers = await getUsers();
-      setUsers(fetchedUsers);
-    } catch (e) {
-      console.error("Failed to fetch users", e);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    fetchUsers();
+    setLoading(true);
+    
+    // Subscribe to real-time updates with automatic local-cache response first
+    const unsubscribe = onSnapshot(
+      collection(db, 'users'),
+      (snapshot) => {
+        const fetchedUsers: AllowedUser[] = [];
+        snapshot.forEach((doc) => {
+          fetchedUsers.push(doc.data() as AllowedUser);
+        });
+
+        // Ensure owner is present
+        if (!fetchedUsers.some(u => u.email.toLowerCase() === 'akoo.sart@gmail.com')) {
+          fetchedUsers.push({
+            email: 'akoo.sart@gmail.com',
+            role: 'OWNER',
+            name: 'Owner',
+            createdAt: new Date().toISOString(),
+            addedBy: 'SYSTEM'
+          });
+        }
+        
+        setUsers(fetchedUsers);
+        setLoading(false);
+      },
+      (error) => {
+        console.warn("Real-time listener on users failed, falling back to one-time query:", error);
+        // Fallback to manual fetch
+        getUsers()
+          .then((fetchedUsers) => {
+            setUsers(fetchedUsers);
+          })
+          .catch((e) => console.error("Fallback fetch users failed", e))
+          .finally(() => setLoading(false));
+      }
+    );
+
+    return () => unsubscribe();
   }, []);
 
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newEmail || !newName) return;
     
+    const emailLower = newEmail.toLowerCase().trim();
+    if (!emailLower.endsWith('@gmail.com')) {
+      alert("Security Constraint: Only Google Gmail (@gmail.com) email addresses can be whitelisted.");
+      return;
+    }
+    
     setIsAdding(true);
     const newUser: AllowedUser = {
-      email: newEmail.toLowerCase().trim(),
+      email: emailLower,
       name: newName.trim(),
       role: newRole,
       createdAt: new Date().toISOString(),
       addedBy: currentUser.username
     };
     
-    await addUser(newUser);
-    setNewEmail('');
-    setNewName('');
-    setNewRole('TECHNICIAN');
-    setIsAdding(false);
-    fetchUsers();
+    try {
+      await addUser(newUser);
+      setNewEmail('');
+      setNewName('');
+      setNewRole('TECHNICIAN');
+    } catch (err) {
+      console.error("Failed to add user:", err);
+      alert("Failed to grant access. Please verify your permissions.");
+    } finally {
+      setIsAdding(false);
+    }
   };
 
   const handleDeleteUser = async (email: string) => {
     if (confirm(`Are you sure you want to remove access for ${email}?`)) {
-      await deleteUser(email);
-      fetchUsers();
+      try {
+        await deleteUser(email);
+      } catch (err) {
+        console.error("Failed to delete user:", err);
+        alert("Failed to revoke access. Please verify your permissions.");
+      }
     }
   };
 
@@ -164,7 +206,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({ currentUser }) =
                   <td className="p-4 text-right">
                   </td>
                 </tr>
-                {users.map((u) => (
+                {users.filter((u) => u.email.toLowerCase() !== 'akoo.sart@gmail.com').map((u) => (
                   <tr key={u.email} className="hover:bg-slate-800/50 transition-colors group">
                     <td className="p-4">
                       <div className="text-white text-lg font-medium">{u.name}</div>

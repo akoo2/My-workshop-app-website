@@ -1,4 +1,6 @@
 import { SecurityEvent } from "../types";
+import { collection, doc, setDoc, getDocs } from 'firebase/firestore';
+import { db } from './firebase';
 
 // --- ENCRYPTION AT REST (Obfuscation Layer) ---
 const SALT = "STOCKMASTER_SECURE_";
@@ -207,20 +209,44 @@ export const getTotalActiveLocks = (): number => {
 };
 
 // --- AUDIT LOGGING ---
-export const logSecurityEvent = async (type: SecurityEvent['type'], details: string) => {
+export const logSecurityEvent = async (type: SecurityEvent['type'], details: string, technician?: string) => {
+  let activeTech = technician || 'System';
+  if (!technician) {
+    try {
+      const sessionData = sessionStorage.getItem('stockmaster_session');
+      if (sessionData) {
+        const userObj = JSON.parse(sessionData);
+        if (userObj && userObj.username) {
+          activeTech = `${userObj.name || 'User'} (${userObj.username})`;
+        }
+      }
+    } catch (err) {
+      console.error("Failed to parse session user for log", err);
+    }
+  }
+
   const event: SecurityEvent = {
     id: crypto.randomUUID(),
     timestamp: new Date().toISOString(),
     type,
     details,
-    ip: getClientIp() // Use consistent session IP
+    ip: getClientIp(), // Use consistent session IP
+    technician: activeTech
   };
   
   try {
+    // 1. Save locally
     const data = localStorage.getItem(LOGS_KEY);
     const logs = data ? JSON.parse(data) : [];
     logs.push(event);
     localStorage.setItem(LOGS_KEY, JSON.stringify(logs));
+
+    // 2. Save to Firestore
+    try {
+      await setDoc(doc(db, 'security_logs', event.id), event);
+    } catch (fsErr) {
+      console.warn("Firestore logging failed, falling back to local only", fsErr);
+    }
 
     console.log(
       `%c[SECURITY AUDIT] ${event.type}`, 
@@ -234,6 +260,21 @@ export const logSecurityEvent = async (type: SecurityEvent['type'], details: str
 
 export const getSecurityLogs = async (): Promise<SecurityEvent[]> => {
   try {
+    // Try to load from Firestore first
+    try {
+      const querySnapshot = await getDocs(collection(db, 'security_logs'));
+      const records: SecurityEvent[] = [];
+      querySnapshot.forEach((docSnap) => {
+        records.push(docSnap.data() as SecurityEvent);
+      });
+      if (records.length > 0) {
+        return records.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).slice(0, 100);
+      }
+    } catch (fsErr) {
+      console.warn("Could not retrieve security logs from Firestore, using local logs", fsErr);
+    }
+
+    // Fallback to local storage logs
     const data = localStorage.getItem(LOGS_KEY);
     const logs: SecurityEvent[] = data ? JSON.parse(data) : [];
     return logs.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).slice(0, 100);
@@ -256,4 +297,154 @@ export const getTrafficStats = () => {
     });
   }
   return data;
+};
+
+// --- SECURITY GUARDRAIL (TECHNICIAN SUSPICIOUS ACTIVITY TRACKING) ---
+export interface GuardrailWarning {
+  message: string;
+  action: string;
+  level: 'WARNING' | 'CRITICAL';
+  timestamp: string;
+}
+
+let activeWarning: GuardrailWarning | null = null;
+const warningListeners = new Set<(warning: GuardrailWarning | null) => void>();
+
+export const getActiveWarning = () => activeWarning;
+
+export const subscribeToWarnings = (listener: (warning: GuardrailWarning | null) => void) => {
+  warningListeners.add(listener);
+  listener(activeWarning);
+  return () => {
+    warningListeners.delete(listener);
+  };
+};
+
+export const clearActiveWarning = () => {
+  activeWarning = null;
+  warningListeners.forEach(listener => listener(null));
+};
+
+export const triggerGuardrailWarning = (action: string, message: string, level: 'WARNING' | 'CRITICAL' = 'WARNING') => {
+  activeWarning = {
+    message,
+    action,
+    level,
+    timestamp: new Date().toISOString()
+  };
+  
+  logSecurityEvent('UNAUTHORIZED_ACCESS', `GUARDRAIL EVENT [${level}]: Action: ${action}. ${message}`);
+  
+  warningListeners.forEach(listener => listener(activeWarning));
+};
+
+export const evaluateTechnicianAction = (actionType: string, payload: any): boolean => {
+  let userRole = 'GUEST';
+  let username = 'Unknown';
+  try {
+    const secureStored = sessionStorage.getItem('stockmaster_session_secure');
+    if (secureStored) {
+      const decrypted = decryptData<any>(secureStored);
+      if (decrypted) {
+        userRole = decrypted.role;
+        username = decrypted.username;
+      }
+    }
+  } catch (e) {}
+
+  // 1. Role-based check on sensitive deletions
+  if (userRole === 'TECHNICIAN') {
+    if (actionType.startsWith('DELETE_')) {
+      triggerGuardrailWarning(
+        actionType, 
+        `Warning: Unauthorized Delete Attempted. Tech (${username}) tried to delete record: ${JSON.stringify(payload)}. This critical activity is flagged.`,
+        'CRITICAL'
+      );
+      return false; // Blocks deletion
+    }
+
+    if (actionType === 'UPDATE_FINANCES' || actionType === 'MUTATE_USER') {
+      triggerGuardrailWarning(
+        actionType, 
+        `Critical: Unauthorized system setting modifications attempted. Tech (${username}) tried to alter financials or users list.`,
+        'CRITICAL'
+      );
+      return false; // Blocks operation
+    }
+    
+    // Check extreme inputs:
+    if (actionType === 'INVENTORY_MUTATION') {
+      const qty = Number(payload?.quantity);
+      const price = Number(payload?.price);
+      const cost = Number(payload?.costPrice);
+      if (qty < 0 || qty > 1000) {
+        triggerGuardrailWarning(
+          actionType, 
+          `Suspicious Quantity: Tech (${username}) entered unusual bulk count (${qty} units) in stock list. Highly unusual for local workspace.`,
+          'WARNING'
+        );
+      }
+      if (price > 10000000 || cost > 10000000) {
+        triggerGuardrailWarning(
+          actionType,
+          `High Valuation Warning: Tech (${username}) added part valuation exceeding 10M IQD (${price.toLocaleString()} IQD). Checked for potential data entry errors.`,
+          'WARNING'
+        );
+      }
+    }
+
+    if (actionType === 'REPAIR_MUTATION') {
+      const price = Number(payload?.price);
+      const cost = Number(payload?.partCost);
+      if (price > 15000000 || price < 0) {
+        triggerGuardrailWarning(
+          actionType,
+          `Price Spike Detected: Tech (${username}) registered high-ticket customer repair charge of ${price.toLocaleString()} IQD. Action logged.`,
+          'WARNING'
+        );
+      }
+      if (cost > price && price > 0) {
+        triggerGuardrailWarning(
+          actionType,
+          `Unprofitable Service: Tech (${username}) entered service part cost (${cost.toLocaleString()} IQD) higher than customer price (${price.toLocaleString()} IQD) causing negative margins.`,
+          'WARNING'
+        );
+      }
+    }
+    
+    if (actionType === 'DEBT_MUTATION') {
+      const amount = Number(payload?.totalAmount);
+      const remaining = Number(payload?.remainingAmount);
+      if (amount > 10000000 || remaining > amount) {
+        triggerGuardrailWarning(
+          actionType,
+          `Significant Debt Change: Tech (${username}) altered high value ledger accounts of amount ${amount.toLocaleString()} IQD. Guardrail active.`,
+          'WARNING'
+        );
+      }
+    }
+  }
+
+  // 2. High frequency mutation tracker (Anti-Automation / Scripting check):
+  try {
+    const key = `rate_limit_mutations_${username}`;
+    const now = Date.now();
+    const stored = sessionStorage.getItem(key);
+    let history: number[] = stored ? JSON.parse(stored) : [];
+    
+    // Keep only last 10 seconds of clicks
+    history = history.filter(t => now - t < 10000);
+    history.push(now);
+    sessionStorage.setItem(key, JSON.stringify(history));
+    
+    if (history.length > 5) {
+      triggerGuardrailWarning(
+        'HIGH_FREQUENCY_MUTATIONS',
+        `High Rate Action Triggered: 6+ rapid write operations detected in 10 seconds. Flagged as high-risk bot scripting or scraping.`,
+        'CRITICAL'
+      );
+    }
+  } catch (e) {}
+
+  return true;
 };

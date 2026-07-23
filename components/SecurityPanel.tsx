@@ -25,6 +25,7 @@ export const SecurityPanel: React.FC = () => {
   const [blockedIps, setBlockedIps] = useState<string[]>([]);
   const [manualIp, setManualIp] = useState('');
   const [clientIp, setClientIp] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const refreshData = async () => {
     const fetchedLogs = await getSecurityLogs();
@@ -69,9 +70,22 @@ export const SecurityPanel: React.FC = () => {
       case 'LOGIN_FAIL': return 'text-amber-500';
       case 'UNAUTHORIZED_ACCESS': return 'text-rose-600 font-bold';
       case 'LOGIN_SUCCESS': return 'text-emerald-500';
+      case 'REPAIR_MUTATION': return 'text-indigo-400 font-semibold';
+      case 'INVENTORY_MUTATION': return 'text-cyan-400 font-semibold';
+      case 'DEBT_MUTATION': return 'text-purple-400 font-semibold';
       default: return 'text-slate-400';
     }
   };
+
+  const filteredLogs = logs.filter(log => {
+    const q = searchQuery.toLowerCase();
+    return (
+      log.type.toLowerCase().includes(q) ||
+      log.details.toLowerCase().includes(q) ||
+      log.ip.toLowerCase().includes(q) ||
+      (log.technician && log.technician.toLowerCase().includes(q))
+    );
+  });
 
   return (
     <div className="space-y-6">
@@ -237,29 +251,50 @@ export const SecurityPanel: React.FC = () => {
 
         {/* Right Column: Audit Log */}
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-[700px]">
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-                <span className="text-sm font-semibold text-slate-800 flex items-center gap-2">
-                    Security Access Logs
-                </span>
+            <div className="p-4 border-b border-slate-200 space-y-3">
+                <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold text-slate-800 flex items-center gap-2">
+                        Security Access Logs
+                    </span>
+                    {searchQuery && (
+                        <span className="text-[10px] bg-indigo-50 text-indigo-600 font-bold px-2 py-0.5 rounded-full font-mono">
+                            {filteredLogs.length} found
+                        </span>
+                    )}
+                </div>
+                <input 
+                    type="text" 
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search logs by tech, action, IP..."
+                    className="w-full text-xs border border-slate-200 rounded-lg px-3 py-1.5 focus:ring-1 focus:ring-indigo-500 font-sans"
+                />
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-3 font-mono text-xs">
-                {logs.length > 0 ? logs.map(log => (
+                {filteredLogs.length > 0 ? filteredLogs.map(log => (
                     <div key={log.id} className="border-b border-slate-100 pb-2 mb-2 last:mb-0 last:pb-0 last:border-0 group">
-                        <div className="flex items-center gap-2 mb-1 opacity-60">
-                            <span className="text-slate-500">[{new Date(log.timestamp).toLocaleTimeString()}]</span>
-                            <span 
-                              className="text-slate-600 hover:text-rose-400 cursor-pointer underline decoration-dotted"
-                              onClick={() => setManualIp(log.ip)}
-                              title="Click to stage IP for blocking"
-                            >
-                              {log.ip}
-                            </span>
+                        <div className="flex flex-col gap-0.5 mb-1 opacity-80">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-slate-400">[{new Date(log.timestamp).toLocaleTimeString()}]</span>
+                                <span 
+                                  className="text-slate-500 hover:text-rose-600 cursor-pointer underline decoration-dotted font-semibold"
+                                  onClick={() => setManualIp(log.ip)}
+                                  title="Click to stage IP for blocking"
+                                >
+                                  {log.ip}
+                                </span>
+                            </div>
+                            {log.technician && (
+                              <div className="text-[10px] text-indigo-600 font-semibold bg-indigo-50/50 px-1.5 py-0.5 rounded w-max mt-0.5">
+                                Tech: {log.technician}
+                              </div>
+                            )}
                         </div>
                         <div className="flex items-start gap-2">
                             <span className="text-slate-400">{'>'}</span>
                             <span className={getEventColor(log.type)}>{log.type}</span>
                         </div>
-                        <div className="pl-4 text-slate-500 mt-1 break-words">
+                        <div className="pl-4 text-slate-500 mt-1 break-words leading-relaxed">
                             {log.details}
                         </div>
                     </div>

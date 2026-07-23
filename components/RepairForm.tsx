@@ -1,14 +1,22 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Loader2, ScanBarcode, Calendar, Phone } from 'lucide-react';
-import { RepairRecord } from '../types';
+import { RepairRecord, InventoryItem, AllowedUser, User } from '../types';
+import { getInventory } from '../services/inventoryService';
+import { getUsers } from '../services/userService';
+import { BarcodeScannerModal } from './BarcodeScannerModal';
+import { PhoneActions } from './PhoneActions';
 
 interface RepairFormProps {
   onClose: () => void;
   onSubmit: (item: any) => Promise<void>;
   initialData?: RepairRecord;
+  currentUser?: User | null;
 }
 
-export const RepairForm: React.FC<RepairFormProps> = ({ onClose, onSubmit, initialData }) => {
+export const RepairForm: React.FC<RepairFormProps> = ({ onClose, onSubmit, initialData, currentUser }) => {
+  const defaultTechEmail = currentUser?.username || '';
+  const defaultTechName = currentUser?.name || currentUser?.username || '';
+
   const [formData, setFormData] = useState<Partial<RepairRecord>>(initialData || {
     customerName: '',
     customerPhone: '',
@@ -17,18 +25,43 @@ export const RepairForm: React.FC<RepairFormProps> = ({ onClose, onSubmit, initi
     repairType: '',
     cause: '',
     price: 0,
-    status: 'In Progress',
+    partCost: 0,
+    paymentMethod: 'Unpaid',
+    status: 'Pending',
     dateReceived: new Date().toISOString().split('T')[0],
-    technicianNotes: ''
+    technicianNotes: '',
+    assignedTechnician: defaultTechEmail,
+    assignedTechnicianName: defaultTechName,
+    usedPartId: ''
   });
 
   const [loading, setLoading] = useState(false);
+  const [parts, setParts] = useState<InventoryItem[]>([]);
+  const [technicians, setTechnicians] = useState<AllowedUser[]>([]);
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
+
+  useEffect(() => {
+    const fetchDependencies = async () => {
+      try {
+        const [allParts, allUsers] = await Promise.all([
+          getInventory(),
+          getUsers()
+        ]);
+        // Parts with stock OR currently linked to this repair ticket
+        setParts(allParts.filter(p => p.quantity > 0 || p.id === initialData?.usedPartId));
+        setTechnicians(allUsers);
+      } catch (err) {
+        console.error("Error loading dependencies in RepairForm:", err);
+      }
+    };
+    fetchDependencies();
+  }, [initialData]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({
       ...prev,
-      [name]: name === 'price' ? Number(value) : value
+      [name]: name === 'price' || name === 'partCost' ? Number(value) : value
     }));
   };
 
@@ -70,14 +103,24 @@ export const RepairForm: React.FC<RepairFormProps> = ({ onClose, onSubmit, initi
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Phone Number</label>
+                <div className="flex justify-between items-center mb-1">
+                  <label className="block text-sm font-medium text-slate-700">Phone Number</label>
+                  {formData.customerPhone && (
+                    <PhoneActions 
+                      phoneNumber={formData.customerPhone} 
+                      customerName={formData.customerName || 'Customer'}
+                      ticketOrContext={formData.deviceModel ? `Repair for ${formData.deviceModel}` : 'Repair ticket'}
+                      variant="compact"
+                    />
+                  )}
+                </div>
                 <div className="relative">
                   <input 
                     name="customerPhone" 
-                    value={formData.customerPhone} 
+                    value={formData.customerPhone || ''} 
                     onChange={handleChange} 
                     className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500" 
-                    placeholder="e.g. (555) 123-4567" 
+                    placeholder="e.g. 0750 123 4567" 
                   />
                   <Phone className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
                 </div>
@@ -93,19 +136,19 @@ export const RepairForm: React.FC<RepairFormProps> = ({ onClose, onSubmit, initi
                 <div className="flex gap-2">
                   <input 
                     name="serialNumber" 
-                    value={formData.serialNumber} 
+                    value={formData.serialNumber || ''} 
                     onChange={handleChange} 
-                    className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 font-mono" 
-                    placeholder="Scan or type..." 
+                    className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 font-mono text-sm" 
+                    placeholder="Scan barcode or type..." 
                   />
                   <button 
                     type="button"
-                    onClick={simulateScan}
-                    className="px-3 bg-slate-100 border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-200 transition-colors flex items-center gap-2"
-                    title="Simulate Barcode Scan"
+                    onClick={() => setIsScannerOpen(true)}
+                    className="px-3.5 bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 font-semibold rounded-lg transition-colors flex items-center gap-1.5 shrink-0"
+                    title="Camera Barcode / Serial Scanner"
                   >
-                    <ScanBarcode className="w-5 h-5" />
-                    <span className="text-xs font-medium hidden sm:inline">Scan</span>
+                    <ScanBarcode className="w-4 h-4" />
+                    <span className="text-xs">Scan Barcode</span>
                   </button>
                 </div>
               </div>
@@ -147,12 +190,92 @@ export const RepairForm: React.FC<RepairFormProps> = ({ onClose, onSubmit, initi
                     <div>
                         <label className="block text-sm font-medium text-slate-700 mb-1">Current Status</label>
                         <select name="status" value={formData.status} onChange={handleChange} className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500">
-                            <option value="Pending">Pending</option>
-                            <option value="In Progress">In Progress</option>
+                            <option value="Pending">Pending (Diagnosing)</option>
+                            <option value="Pending Acceptance">Pending Acceptance (Quote Sent)</option>
+                            <option value="In Progress">In Progress (Repairing)</option>
                             <option value="Waiting for Parts">Waiting for Parts</option>
-                            <option value="Completed">Completed</option>
-                            <option value="Picked Up">Picked Up</option>
-                            <option value="Unrepairable">Unrepairable</option>
+                            <option value="Completed">Completed (Ready for Pickup)</option>
+                            <option value="Picked Up">Picked Up (Done & Paid)</option>
+                            <option value="Unrepairable">Unrepairable / Declined</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <div className="flex justify-between items-center mb-1">
+                          <label className="block text-sm font-medium text-slate-700">Assign Technician</label>
+                          {defaultTechEmail && formData.assignedTechnician !== defaultTechEmail && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFormData(prev => ({
+                                  ...prev,
+                                  assignedTechnician: defaultTechEmail,
+                                  assignedTechnicianName: defaultTechName
+                                }));
+                              }}
+                              className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 underline"
+                            >
+                              Assign to Me
+                            </button>
+                          )}
+                        </div>
+                        <select 
+                          name="assignedTechnician" 
+                          value={formData.assignedTechnician || ''} 
+                          onChange={(e) => {
+                            const email = e.target.value;
+                            const tech = technicians.find(t => t.email.toLowerCase() === email.toLowerCase());
+                            setFormData(prev => ({
+                              ...prev,
+                              assignedTechnician: email,
+                              assignedTechnicianName: tech ? tech.name : (email === defaultTechEmail ? defaultTechName : email)
+                            }));
+                          }} 
+                          className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 text-sm"
+                        >
+                            <option value="">Unassigned</option>
+                            {technicians.map(tech => (
+                              <option key={tech.email} value={tech.email}>
+                                {tech.name || tech.email} ({tech.role})
+                              </option>
+                            ))}
+                        </select>
+                        {formData.assignedTechnician && (
+                          <p className="text-[11px] text-slate-500 mt-1 flex items-center gap-1 font-medium">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
+                            Logged as completed / serviced by: <strong className="text-slate-800">{formData.assignedTechnicianName || formData.assignedTechnician}</strong>
+                          </p>
+                        )}
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Link Inventory Part (Auto-Deduct)</label>
+                        <select 
+                          name="usedPartId" 
+                          value={formData.usedPartId || ''} 
+                          onChange={(e) => {
+                            const partId = e.target.value;
+                            const part = parts.find(p => p.id === partId);
+                            setFormData(prev => {
+                              const notePrefix = part ? `[Used Part: ${part.name} (SKU: ${part.sku || 'N/A'})]\n` : '';
+                              return {
+                                ...prev,
+                                usedPartId: partId,
+                                partCost: part ? part.price : prev.partCost,
+                                technicianNotes: part 
+                                  ? notePrefix + (prev.technicianNotes || '') 
+                                  : prev.technicianNotes
+                              };
+                            });
+                          }} 
+                          className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 text-sm"
+                        >
+                            <option value="">No parts checked out</option>
+                            {parts.map(p => (
+                              <option key={p.id} value={p.id}>
+                                {p.name} [{p.quantity} in stock]
+                              </option>
+                            ))}
                         </select>
                     </div>
 
@@ -169,8 +292,35 @@ export const RepairForm: React.FC<RepairFormProps> = ({ onClose, onSubmit, initi
                     </div>
 
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1">Price of Repair (IQD)</label>
-                        <input type="number" min="0" step="0.01" name="price" value={formData.price} onChange={handleChange} className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 font-bold text-slate-800" />
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Total Charged Price (IQD)</label>
+                        <input type="number" min="0" step="1" name="price" value={formData.price} onChange={handleChange} className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 font-bold text-slate-800" />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Replacement Part Cost (IQD)</label>
+                        <input type="number" min="0" step="1" name="partCost" value={formData.partCost || 0} onChange={handleChange} className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 font-bold text-slate-800" placeholder="e.g. 15000" />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Payment Method</label>
+                        <select name="paymentMethod" value={formData.paymentMethod || 'Unpaid'} onChange={handleChange} className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500">
+                            <option value="Unpaid">Unpaid</option>
+                            <option value="Cash">Cash</option>
+                            <option value="Card">Card</option>
+                            <option value="Bank Transfer">Bank Transfer</option>
+                        </select>
+                    </div>
+
+                    <div className="col-span-2">
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Technician / General Notes</label>
+                        <textarea 
+                            name="technicianNotes" 
+                            rows={2}
+                            value={formData.technicianNotes || ''} 
+                            onChange={handleChange} 
+                            className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 text-sm" 
+                            placeholder="e.g. Installed new LED strips on the back-chassis. Backlight tested for 2 hours..." 
+                        />
                     </div>
                 </div>
             </div>
@@ -185,6 +335,15 @@ export const RepairForm: React.FC<RepairFormProps> = ({ onClose, onSubmit, initi
           </form>
         </div>
       </div>
+
+      <BarcodeScannerModal
+        isOpen={isScannerOpen}
+        onClose={() => setIsScannerOpen(false)}
+        onScan={(scanned) => {
+          setFormData(prev => ({ ...prev, serialNumber: scanned }));
+        }}
+        title="Scan Device Barcode / Serial Number"
+      />
     </div>
   );
 };

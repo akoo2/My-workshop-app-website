@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { X, Loader2, Plus, Minus } from 'lucide-react';
+import { X, Loader2, Plus, Minus, ScanBarcode } from 'lucide-react';
 import { InventoryItem, PartCategory } from '../types';
 import { BRANDS } from '../constants';
+import { BarcodeScannerModal } from './BarcodeScannerModal';
 
 interface InventoryFormProps {
   onClose: () => void;
@@ -10,19 +11,33 @@ interface InventoryFormProps {
 }
 
 export const InventoryForm: React.FC<InventoryFormProps> = ({ onClose, onSubmit, initialData }) => {
-  const [formData, setFormData] = useState<Partial<InventoryItem>>(initialData || {
-    name: '',
-    brand: 'Samsung',
-    modelCompatibility: '',
-    category: PartCategory.MAINBOARD,
-    quantity: 1,
-    minStockLevel: 2,
-    location: '',
-    price: 0
+  const [formData, setFormData] = useState<Partial<InventoryItem>>(() => {
+    if (initialData) {
+      return {
+        sku: '',
+        supplier: '',
+        costPrice: 0,
+        ...initialData
+      };
+    }
+    return {
+      name: '',
+      brand: 'Samsung',
+      modelCompatibility: '',
+      category: PartCategory.MAINBOARD,
+      quantity: 1,
+      minStockLevel: 2,
+      location: '',
+      price: 0,
+      costPrice: 0,
+      sku: '',
+      supplier: ''
+    };
   });
 
   const [isCustomBrand, setIsCustomBrand] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
 
   // Initialize brand mode
   useEffect(() => {
@@ -35,7 +50,7 @@ export const InventoryForm: React.FC<InventoryFormProps> = ({ onClose, onSubmit,
     const { name, value } = e.target;
     setFormData(prev => ({
       ...prev,
-      [name]: name === 'quantity' || name === 'minStockLevel' || name === 'price' ? Number(value) : value
+      [name]: name === 'quantity' || name === 'minStockLevel' || name === 'price' || name === 'costPrice' ? Number(value) : value
     }));
   };
 
@@ -134,8 +149,29 @@ export const InventoryForm: React.FC<InventoryFormProps> = ({ onClose, onSubmit,
               </div>
 
               <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Part SKU / Barcode</label>
+                <div className="flex gap-2">
+                  <input name="sku" value={formData.sku || ''} onChange={handleChange} className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 font-mono text-sm" placeholder="Scan barcode or type..." />
+                  <button
+                    type="button"
+                    onClick={() => setIsScannerOpen(true)}
+                    className="px-3 bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 font-semibold rounded-lg transition-colors flex items-center gap-1 shrink-0"
+                    title="Scan Part Barcode"
+                  >
+                    <ScanBarcode className="w-4 h-4" />
+                    <span className="text-xs">Scan</span>
+                  </button>
+                </div>
+              </div>
+
+              <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Location / Bin</label>
                 <input name="location" value={formData.location} onChange={handleChange} className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500" placeholder="e.g. A-12" />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Supplier / Vendor</label>
+                <input name="supplier" value={formData.supplier} onChange={handleChange} className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500" placeholder="e.g. Apex Electronics Co." />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -173,9 +209,15 @@ export const InventoryForm: React.FC<InventoryFormProps> = ({ onClose, onSubmit,
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Price (IQD)</label>
-                <input type="number" min="0" step="0.01" name="price" value={formData.price} onChange={handleChange} className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500" />
+              <div className="grid grid-cols-2 gap-4 col-span-2">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Cost Price (IQD)</label>
+                  <input type="number" min="0" step="1" name="costPrice" value={formData.costPrice || 0} onChange={handleChange} className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 font-medium text-slate-800" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Retail Price (IQD)</label>
+                  <input type="number" min="0" step="1" name="price" value={formData.price} onChange={handleChange} className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 font-bold text-indigo-700" />
+                </div>
               </div>
             </div>
 
@@ -189,6 +231,15 @@ export const InventoryForm: React.FC<InventoryFormProps> = ({ onClose, onSubmit,
           </form>
         </div>
       </div>
+
+      <BarcodeScannerModal
+        isOpen={isScannerOpen}
+        onClose={() => setIsScannerOpen(false)}
+        onScan={(scanned) => {
+          setFormData(prev => ({ ...prev, sku: scanned }));
+        }}
+        title="Scan TV Part Barcode / SKU"
+      />
     </div>
   );
 };

@@ -1,18 +1,22 @@
+import { collection, doc, getDocs, setDoc, deleteDoc } from 'firebase/firestore';
+import { db } from './firebase';
 import { InventoryItem } from '../types';
 
-const STORAGE_KEY = 'stockmaster_inventory';
-
-const getStoredInventory = (): InventoryItem[] => {
-  const data = localStorage.getItem(STORAGE_KEY);
-  return data ? JSON.parse(data) : [];
-};
-
-const saveInventory = (items: InventoryItem[]) => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-};
+const COLLECTION_NAME = 'inventory';
 
 export const getInventory = async (): Promise<InventoryItem[]> => {
-  return getStoredInventory();
+  try {
+    const querySnapshot = await getDocs(collection(db, COLLECTION_NAME));
+    const items: InventoryItem[] = [];
+    querySnapshot.forEach((docSnap) => {
+      items.push(docSnap.data() as InventoryItem);
+    });
+    return items;
+  } catch (error) {
+    console.error("Error getting inventory from Firestore:", error);
+    // Return empty list as fallback
+    return [];
+  }
 };
 
 export const addInventoryItem = async (item: Omit<InventoryItem, 'id' | 'lastUpdated'>): Promise<InventoryItem> => {
@@ -23,9 +27,7 @@ export const addInventoryItem = async (item: Omit<InventoryItem, 'id' | 'lastUpd
     lastUpdated: new Date().toISOString()
   };
   
-  const items = getStoredInventory();
-  items.push(newItem);
-  saveInventory(items);
+  await setDoc(doc(db, COLLECTION_NAME, newItemId), newItem);
   return newItem;
 };
 
@@ -34,18 +36,9 @@ export const updateInventoryItem = async (updatedItem: InventoryItem): Promise<v
     ...updatedItem,
     lastUpdated: new Date().toISOString()
   };
-  
-  const items = getStoredInventory();
-  const index = items.findIndex(i => i.id === itemToUpdate.id);
-  if (index !== -1) {
-    items[index] = itemToUpdate;
-    saveInventory(items);
-  }
+  await setDoc(doc(db, COLLECTION_NAME, itemToUpdate.id), itemToUpdate);
 };
 
 export const deleteInventoryItem = async (id: string): Promise<void> => {
-  const items = getStoredInventory();
-  const filtered = items.filter(i => i.id !== id);
-  saveInventory(filtered);
+  await deleteDoc(doc(db, COLLECTION_NAME, id));
 };
-

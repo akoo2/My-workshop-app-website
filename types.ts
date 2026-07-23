@@ -27,7 +27,10 @@ export interface InventoryItem {
   quantity: number;
   minStockLevel: number; // Threshold for low stock warning
   location: string; // e.g., "Shelf A-12"
-  price: number;
+  price: number; // Retail price to customer
+  costPrice?: number; // Cost paid by shop to supplier
+  sku?: string; // Stock Keeping Unit / Part Number
+  supplier?: string; // Supplier name / vendor
   lastUpdated: string; // ISO Date string
 }
 
@@ -39,11 +42,27 @@ export interface RepairRecord {
   serialNumber: string;
   repairType: string;
   cause: string; // e.g. "Short circuit", "Broken Screen"
-  price: number;
-  status: 'Pending' | 'In Progress' | 'Completed' | 'Picked Up' | 'Unrepairable';
+  price: number; // Total charged price
+  status: 'Pending' | 'Pending Acceptance' | 'In Progress' | 'Waiting for Parts' | 'Completed' | 'Picked Up' | 'Unrepairable';
   dateReceived: string;
   dateCompleted?: string;
   technicianNotes?: string;
+  partCost?: number;
+  laborPrice?: number; // Service charge/labor fee portion
+  assignedTechnician?: string; // Whitelisted user email
+  assignedTechnicianName?: string; // Whitelisted user display name
+  usedPartId?: string; // ID of inventory item linked
+  paymentMethod?: 'Cash' | 'Card' | 'Bank Transfer' | 'Unpaid';
+}
+
+export interface DailyExpense {
+  id: string;
+  date: string; // YYYY-MM-DD or ISO string
+  category: 'FOOD_LIVING' | 'WORKSHOP_RENT' | 'GENERATOR_ELECTRICITY' | 'TOOLS_SUPPLIES' | 'TEA_HOSPITALITY' | 'TRANSPORT' | 'OTHER';
+  description: string;
+  amountIQD: number;
+  recordedBy?: string; // technician/user email
+  createdAt: string;
 }
 
 export interface ChartData {
@@ -51,7 +70,7 @@ export interface ChartData {
   value: number;
 }
 
-export type ViewState = 'DASHBOARD' | 'INVENTORY' | 'REPAIRS' | 'SECURITY_PANEL' | 'USER_MANAGEMENT' | 'FINANCE';
+export type ViewState = 'DASHBOARD' | 'INVENTORY' | 'REPAIRS' | 'SECURITY_PANEL' | 'USER_MANAGEMENT' | 'FINANCE' | 'WORKBENCH' | 'DEBT_TRACKER' | 'BACKUP';
 
 export type UserRole = 'OWNER' | 'ADMIN' | 'MANAGER' | 'TECHNICIAN';
 
@@ -73,7 +92,31 @@ export interface AllowedUser {
 export interface SecurityEvent {
   id: string;
   timestamp: string;
-  type: 'LOGIN_FAIL' | 'LOGIN_SUCCESS' | 'DATA_ACCESS' | 'SYSTEM_LOCKOUT' | 'UNAUTHORIZED_ACCESS';
+  type: 'LOGIN_FAIL' | 'LOGIN_SUCCESS' | 'DATA_ACCESS' | 'SYSTEM_LOCKOUT' | 'UNAUTHORIZED_ACCESS' | 'REPAIR_MUTATION' | 'INVENTORY_MUTATION' | 'DEBT_MUTATION';
   details: string;
   ip: string; // Mock IP
+  technician?: string; // Active technician details
+}
+
+export interface DebtPayment {
+  id: string;
+  date: string;
+  amount: number;
+  note?: string;
+  recordedBy: string; // user email
+}
+
+export interface Debt {
+  id: string;
+  customerName: string;
+  customerPhone: string;
+  totalAmount: number;
+  remainingAmount: number;
+  description: string;
+  linkedRepairId?: string; // ID of the repair if linked
+  dueDate?: string;
+  createdAt: string;
+  status: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID';
+  payments: DebtPayment[];
+  createdBy: string; // user email
 }

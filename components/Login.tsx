@@ -115,7 +115,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
               ) : (
                 <>
                   <ShieldCheck className="w-5 h-5 text-indigo-500" />
-                  Access System (Demo)
+                  Sign in with Google
                 </>
               )}
             </button>
